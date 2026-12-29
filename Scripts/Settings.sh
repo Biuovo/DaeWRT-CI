@@ -79,7 +79,7 @@ if [[ "${WRT_TARGET^^}" == *"QUALCOMMAX"* ]]; then
 	fi
 fi
 
-#Qualcomm 开源 PPE + 硬卸载 + SONiC Fullcone + Proton2025 主题 + AES 硬解 + honk/iStore 自动安装
+#Qualcomm 开源 PPE + 硬卸载 + SONiC Fullcone + Proton2025 主题 + AES 硬解 + honk 首启安装 + iStore 编译进固件
 if [[ "${WRT_CONFIG}" == *"PPE"* ]]; then
 	#0. 拉取 luci-theme-proton2025 主题并替换掉默认 argon（包名 luci-theme-proton2025，静态目录 /luci-static/proton2025）
 	if [ ! -d ./package/luci-theme-proton2025/.git ] && [ ! -f ./package/luci-theme-proton2025/Makefile ]; then
@@ -93,15 +93,6 @@ if [[ "${WRT_CONFIG}" == *"PPE"* ]]; then
 		sed -i '/CONFIG_PACKAGE_luci-theme-proton2025/d' ./.config
 		echo "CONFIG_PACKAGE_luci-theme-proton2025=y" >> ./.config
 		echo "Switched theme to luci-theme-proton2025."
-	fi
-
-	#版本号标识：将默认 SNAPSHOT 改为 ImmortalWrt 正式版号 25.12.2（仅改版本号显示，不改源码分支）
-	sed -i '/^CONFIG_VERSION_NUMBER=/d; /^CONFIG_VERSION_CODE=/d' ./.config
-	echo 'CONFIG_VERSION_NUMBER="25.12.2"' >> ./.config
-	echo 'CONFIG_VERSION_CODE="25.12.2"' >> ./.config
-	if [ -f ./include/version.mk ]; then
-		sed -i 's/VERSION_NUMBER:=\$(if \$(VERSION_NUMBER),\$(VERSION_NUMBER),SNAPSHOT)/VERSION_NUMBER:=\$(if \$(VERSION_NUMBER),\$(VERSION_NUMBER),25.12.2)/g' ./include/version.mk
-		sed -i 's/VERSION_CODE:=\$(if \$(VERSION_CODE),\$(VERSION_CODE),\$(REVISION))/VERSION_CODE:=\$(if \$(VERSION_CODE),\$(VERSION_CODE),25.12.2)/g' ./include/version.mk
 	fi
 
 	#1. 开启 owrt 源码内置的开源 qca_ppe / qca_edma 驱动 + 高通 QCE 硬件 AES 加密引擎
@@ -183,35 +174,22 @@ EOF
 	chmod +x ./files/etc/uci-defaults/99-install-honk
 	echo "honk auto-install uci-defaults installed."
 
-	#4. iStore 商店：首次开机联网后按官方命令在线安装（仅安装时指定仓库 URL，避免全局源覆盖系统软件包）
-	cat > ./files/etc/uci-defaults/99-install-istore <<'EOF'
-#!/bin/sh
-if [ -f /etc/.istore-ci-installed ]; then
-	exit 0
-fi
-(
-	for i in $(seq 1 20); do
-		mkdir -p /etc/apk/keys
-		if [ ! -s /etc/apk/keys/istore.pem ]; then
-			curl -fsSL https://istore.istoreos.com/repo-apk/istore-apk.pem -o /etc/apk/keys/istore.pem || \
-			wget -q -O /etc/apk/keys/istore.pem https://istore.istoreos.com/repo-apk/istore-apk.pem
-		fi
-		if apk add \
-			--repository https://istore.istoreos.com/repo-apk/all/store/packages.adb \
-			--repository https://istore.istoreos.com/repo-apk/all/nas_luci/packages.adb \
-			taskd luci-lib-xterm luci-lib-taskd luci-app-store; then
-			touch /etc/.istore-ci-installed
-			echo "iStore installed successfully."
-			break
-		fi
-		sleep 20
-	done
-) >>/tmp/istore-autoinstall.log 2>&1 &
-exit 0
-EOF
-	chmod +x ./files/etc/uci-defaults/99-install-istore
-	echo "iStore auto-install uci-defaults installed."
-
+	#4. iStore 商店：从官方源码仓库拉取包目录放入 package/，随固件一起编译打包（非开机联网安装）
+	rm -rf ./package-istore-tmp
+	if git clone --depth=1 https://github.com/istoreos/istore.git ./package-istore-tmp; then
+		for ip in taskd luci-lib-xterm luci-lib-taskd luci-app-store; do
+			if [ -d "./package-istore-tmp/luci/$ip" ]; then
+				rm -rf "./package/$ip"
+				mv "./package-istore-tmp/luci/$ip" "./package/$ip"
+			fi
+		done
+		for ip in taskd luci-lib-xterm luci-lib-taskd luci-app-store; do
+			sed -i "/^CONFIG_PACKAGE_${ip}=/d" ./.config
+			echo "CONFIG_PACKAGE_${ip}=y" >> ./.config
+		done
+		echo "iStore store source packages placed into package/ for build."
+	fi
+	rm -rf ./package-istore-tmp
 	#5. Nikki 仓库为多子目录结构，扁平化移动到 package/ 一级目录确保被扫描识别
 	if [ -d ./package/OpenWrt-nikki ]; then
 		for np in nikki luci-app-nikki mihomo-meta; do
