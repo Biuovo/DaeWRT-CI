@@ -13,9 +13,5 @@
   - SONiC Fullcone NAT（`fullconenat-sonic`，源码补丁默认开启），与硬卸载同时生效。
   - AES 硬解（高通 QCE 内核驱动 + `kmod-cryptodev` + `libopenssl-devcrypto`）。
 - 插件：
-  - **Nikki**：`nikki`、`luci-app-nikki`、`mihomo-meta`、`yq`
-  - **frpc**：`frpc`、`luci-app-frpc`
-  - **Docker**：`docker`、`dockerd`、`luci-app-dockerman`、`docker-compose`
-  - **honk**：首启联网通过 daeuniverse 官方 apk 源自动安装 `honk`、`luci-app-honk`、`luci-i18n-daeuniverse-zh-cn`（默认不自启，日志 `/tmp/honk-autoinstall.log`）。
-  - **iStore 商店**：首启联网自动执行 iStore 官方 apk 安装命令安装 `taskd`、`luci-lib-xterm`、`luci-lib-taskd`、`luci-app-store`（仅安装时指定 `--repository`，不污染全局源，日志 `/tmp/istore-autoinstall.log`）。
-- 常用 kmod 依赖已预装齐全（TPROXY/Socket/NAT/队列调度/WireGuard/TUN/VETH/ifb/cake/USB 存储等）。其它应用可通过 iStore 商店按需在线安装。
+  - **Nikki**、 **frpc**、Docker**
+- 常用 kmod 依赖已预装齐全（TPROXY/Socket/NAT/队列调度/WireGuard/TUN/VETH/ifb/cake/USB 存储等）。
