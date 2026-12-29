@@ -35,8 +35,13 @@ sed -i "s/hostname='.*'/hostname='$WRT_NAME'/g" $CFG_FILE
 
 #vlmcsd_patches="./feeds/packages/net/vlmcsd/patches/"
 #mkdir -p $vlmcsd_patches && cp -f ../patches/001-fix_compile_with_ccache.patch $vlmcsd_patches
-sed -i 's/mirrors.vsean.net\/openwrt/mirror.nju.edu.cn\/immortalwrt/g' ./package/emortal/default-settings/files/99-default-settings-chinese
-sed -i "s/DirectInterface/Interface/g" ./package/network/services/dropbear/files/dropbear.config
+#兼容官方 openwrt/openwrt 源码（无 package/emortal 目录，文件存在才执行 sed，避免 bash -e 中断）
+if [ -f ./package/emortal/default-settings/files/99-default-settings-chinese ]; then
+	sed -i 's/mirrors.vsean.net\/openwrt/mirror.nju.edu.cn\/immortalwrt/g' ./package/emortal/default-settings/files/99-default-settings-chinese
+fi
+if [ -f ./package/network/services/dropbear/files/dropbear.config ]; then
+	sed -i "s/DirectInterface/Interface/g" ./package/network/services/dropbear/files/dropbear.config
+fi
 
 #配置文件修改
 echo "CONFIG_PACKAGE_luci=y" >> ./.config
@@ -63,9 +68,41 @@ fi
 #高通平台调整
 DTS_PATH="./target/linux/qualcommax/dts/"
 if [[ "${WRT_TARGET^^}" == *"QUALCOMMAX"* ]]; then
-	#无WIFI配置调整Q6大小
+	#无WIFI配置调整Q6大小（仅当源码树确实存在 *-nowifi.dtsi 时执行；官方 openwrt main 无此文件，强制替换会导致 DTS 编译失败）
 	if [[ "${WRT_CONFIG,,}" == *"wifi"* && "${WRT_CONFIG,,}" == *"no"* ]]; then
-		find $DTS_PATH -type f ! -iname '*nowifi*' -exec sed -i 's/ipq\(6018\|8074\).dtsi/ipq\1-nowifi.dtsi/g' {} +
-		echo "qualcommax set up nowifi successfully!"
+		if ls $DTS_PATH/*-nowifi.dtsi >/dev/null 2>&1; then
+			find $DTS_PATH -type f ! -iname '*nowifi*' -exec sed -i 's/ipq\(6018\|8074\).dtsi/ipq\1-nowifi.dtsi/g' {} +
+			echo "qualcommax set up nowifi successfully!"
+		else
+			echo "no *-nowifi.dtsi found in $DTS_PATH, skip nowifi dtsi replacement."
+		fi
+	fi
+fi
+
+#Qualcomm 开源 PPE（qca_ppe）+ Linux 原生 nftables flowtable 硬件卸载：首次启动自动开启 flow_offloading_hw
+if [[ "${WRT_CONFIG}" == *"PPE"* ]]; then
+	mkdir -p ./files/etc/uci-defaults
+	cat > ./files/etc/uci-defaults/99-ppe-flowtable-offload <<'EOF'
+#!/bin/sh
+# Enable Linux native flowtable offload and Qualcomm PPE hardware offload by default
+uci -q set firewall.@defaults[0].flow_offloading='1'
+uci -q set firewall.@defaults[0].flow_offloading_hw='1'
+uci -q commit firewall
+/etc/init.d/firewall restart >/dev/null 2>&1 || true
+exit 0
+EOF
+	chmod +x ./files/etc/uci-defaults/99-ppe-flowtable-offload
+	echo "PPE flowtable hardware offload uci-defaults installed."
+
+	#Nikki 仓库为多子目录结构（OpenWrt-nikki/{nikki,luci-app-nikki,mihomo-meta}），
+	#扁平化移动到 package/ 一级目录，确保 OpenWrt 包扫描稳定识别
+	if [ -d ./package/OpenWrt-nikki ]; then
+		for np in nikki luci-app-nikki mihomo-meta; do
+			if [ -d "./package/OpenWrt-nikki/$np" ]; then
+				rm -rf "./package/$np"
+				mv "./package/OpenWrt-nikki/$np" "./package/$np"
+			fi
+		done
+		echo "Nikki packages flattened into package/ successfully."
 	fi
 fi

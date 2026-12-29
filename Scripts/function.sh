@@ -141,8 +141,12 @@ EOF
 
 function generate_config() {
   config_file=".config"
-  #如配置文件已存在
-  cat $GITHUB_WORKSPACE/Config/${WRT_CONFIG}.txt $GITHUB_WORKSPACE/Config/GENERAL.txt  > $config_file
+  #如配置文件已存在；带 .standalone 标记时使用独立插件清单，不拼接含 ImmortalWrt 私有包的 GENERAL.txt
+  if [ -f "$GITHUB_WORKSPACE/Config/${WRT_CONFIG}.standalone" ]; then
+    cat $GITHUB_WORKSPACE/Config/${WRT_CONFIG}.txt > $config_file
+  else
+    cat $GITHUB_WORKSPACE/Config/${WRT_CONFIG}.txt $GITHUB_WORKSPACE/Config/GENERAL.txt  > $config_file
+  fi
   local target=$(echo $WRT_ARCH | cut -d'_' -f2)
 
   #删除wifi依赖
@@ -158,7 +162,10 @@ function generate_config() {
   if grep -q "KERNEL_SKB_RECYCLER" config/Config-kernel.in 2>/dev/null; then
     enable_skb_recycler $config_file
   fi
-  set_kernel_size
+  #standalone 独立配置保持官方 KERNEL_SIZE（如 jdcloud_re-cs-07 默认 6144k），避免改 12M 超出未修改的原厂 GPT 分区
+  if [ ! -f "$GITHUB_WORKSPACE/Config/${WRT_CONFIG}.standalone" ]; then
+    set_kernel_size
+  fi
   #增加内核选项
   cat_kernel_config "target/linux/qualcommax/${target}/config-default"
 }
