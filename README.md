@@ -7,12 +7,12 @@
 - 工作流入口：Actions -> `QCA-6.18-RE-CS-07-PPE` -> `Run workflow`（默认手动触发，支持 `TEST` 仅生成配置测试）。
 - 源码：`VIKINGYFY/immortalwrt` 分支 `owrt`（Linux 6.18），仅编译 `jdcloud_re-cs-07`，保留原厂 6144k 内核分区大小。
 - 登录地址：`192.168.100.1`（首次启动脚本与工作流默认参数均已同步设置）。
-- 默认主题：`luci-theme-proton2025`（编译期从 `ChesterGoodiny/luci-theme-proton2025` 拉取并替换 argon，首启默认主题目录 `/luci-static/proton2025`）。
+- 默认主题：`luci-theme-proton2025`。
 - 加速与 NAT：
   - 开源 Qualcomm PPE 硬件加速（内核开启 `CONFIG_QCOM_EDMA` 与 `CONFIG_QCOM_80211AX_PPE`），首启自动开启 `flow_offloading` 和 `flow_offloading_hw`。
   - SONiC Fullcone NAT（`fullconenat-sonic`，源码补丁默认开启），与硬卸载同时生效。
   - AES 硬解（高通 QCE 内核驱动 + `kmod-cryptodev` + `libopenssl-devcrypto`）。
-- 保留插件（仅这四个 + iStore 商店）：
+- 插件：
   - **Nikki**：`nikki`、`luci-app-nikki`、`mihomo-meta`、`yq`
   - **frpc**：`frpc`、`luci-app-frpc`
   - **Docker**：`docker`、`dockerd`、`luci-app-dockerman`、`docker-compose`
