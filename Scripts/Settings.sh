@@ -79,12 +79,24 @@ if [[ "${WRT_TARGET^^}" == *"QUALCOMMAX"* ]]; then
 	fi
 fi
 
-#Qualcomm 开源 PPE（qca_ppe）+ Linux 原生 nftables flowtable 硬件卸载：首次启动自动开启 flow_offloading_hw
+#Qualcomm 开源 PPE（qca_ppe/qca_edma）+ Linux 原生 flowtable 硬卸载 + SONiC Fullcone + honk 自动安装
 if [[ "${WRT_CONFIG}" == *"PPE"* ]]; then
+	#1. 开启 owrt 源码内置的开源 qca_ppe / qca_edma 驱动（含 qca_ppe_flow_offload.c 硬件流表卸载）
+	KCFG_FILE="./target/linux/qualcommax/ipq60xx/config-default"
+	if [ -f "$KCFG_FILE" ]; then
+		sed -i '/CONFIG_QCOM_EDMA/d; /CONFIG_QCOM_PPE/d; /CONFIG_QCOM_80211AX_PPE/d' "$KCFG_FILE"
+		cat >> "$KCFG_FILE" <<'EOF'
+CONFIG_QCOM_EDMA=y
+CONFIG_QCOM_80211AX_PPE=y
+CONFIG_NET_DSA_TAG_QCA=y
+EOF
+		echo "Enabled CONFIG_QCOM_EDMA=y and CONFIG_QCOM_80211AX_PPE=y in $KCFG_FILE"
+	fi
+
+	#2. 首次启动默认开启软件流表卸载与 PPE 硬件卸载（Fullcone 由源码内 002-default-enable-fullcone 默认开启）
 	mkdir -p ./files/etc/uci-defaults
 	cat > ./files/etc/uci-defaults/99-ppe-flowtable-offload <<'EOF'
 #!/bin/sh
-# Enable Linux native flowtable offload and Qualcomm PPE hardware offload by default
 uci -q set firewall.@defaults[0].flow_offloading='1'
 uci -q set firewall.@defaults[0].flow_offloading_hw='1'
 uci -q commit firewall
@@ -94,8 +106,52 @@ EOF
 	chmod +x ./files/etc/uci-defaults/99-ppe-flowtable-offload
 	echo "PPE flowtable hardware offload uci-defaults installed."
 
-	#Nikki 仓库为多子目录结构（OpenWrt-nikki/{nikki,luci-app-nikki,mihomo-meta}），
-	#扁平化移动到 package/ 一级目录，确保 OpenWrt 包扫描稳定识别
+	#3. honk：首次开机联网后通过 daeuniverse 官方 apk 源自动安装（后台重试，不阻塞开机，装完不默认自启）
+	#注：自编译源码 DISTRIB_RELEASE 为 SNAPSHOT 时，daeuniverse 无 /SNAPSHOT/ 目录，自动回退到官方提供的 25.12 用户态包源；
+	#内核已通过 function.sh 开启内置 BTF（/sys/kernel/btf/vmlinux），apk 会自动使用 vmlinux-btf-builtin 满足依赖。
+	cat > ./files/etc/uci-defaults/99-install-honk <<'EOF'
+#!/bin/sh
+if [ -f /etc/honk/.ci-installed ]; then
+	exit 0
+fi
+(
+	for i in $(seq 1 20); do
+		. /etc/openwrt_release
+		REL_BASE=$(echo "$DISTRIB_RELEASE" | cut -d. -f1-2)
+		if ! echo "$REL_BASE" | grep -qE '^[0-9]+\.[0-9]+$'; then
+			REL_BASE="25.12"
+		fi
+		FEED="https://openwrt.daeuniverse.org/${REL_BASE}"
+		mkdir -p /etc/apk/keys /etc/apk/repositories.d
+		if [ ! -s /etc/apk/keys/daeuniverse.pem ]; then
+			wget -q -O /etc/apk/keys/daeuniverse.pem https://openwrt.daeuniverse.org/public-key.pem
+		fi
+		# packages 源 + kmods 源（kmods 目录不存在时自动省略，避免 apk update 因 404 失败）
+		if wget -q -O /dev/null "$FEED/kmods/$DISTRIB_RELEASE/$DISTRIB_TARGET/packages.adb" 2>/dev/null; then
+			cat > /etc/apk/repositories.d/daeuniverse.list <<EOF_LIST
+@daeuniverse $FEED/packages/$DISTRIB_ARCH/packages.adb
+@daeuniverse $FEED/kmods/$DISTRIB_RELEASE/$DISTRIB_TARGET/packages.adb
+EOF_LIST
+		else
+			cat > /etc/apk/repositories.d/daeuniverse.list <<EOF_LIST
+@daeuniverse $FEED/packages/$DISTRIB_ARCH/packages.adb
+EOF_LIST
+		fi
+		if apk update && apk add honk@daeuniverse luci-app-honk@daeuniverse luci-i18n-daeuniverse-zh-cn@daeuniverse; then
+			mkdir -p /etc/honk
+			touch /etc/honk/.ci-installed
+			echo "honk installed successfully from daeuniverse feed." >> /tmp/honk-autoinstall.log
+			break
+		fi
+		sleep 20
+	done
+) >>/tmp/honk-autoinstall.log 2>&1 &
+exit 0
+EOF
+	chmod +x ./files/etc/uci-defaults/99-install-honk
+	echo "honk auto-install uci-defaults installed."
+
+	#4. Nikki 仓库为多子目录结构，扁平化移动到 package/ 一级目录确保被扫描识别
 	if [ -d ./package/OpenWrt-nikki ]; then
 		for np in nikki luci-app-nikki mihomo-meta; do
 			if [ -d "./package/OpenWrt-nikki/$np" ]; then
@@ -103,6 +159,7 @@ EOF
 				mv "./package/OpenWrt-nikki/$np" "./package/$np"
 			fi
 		done
+		rm -rf ./feeds/luci/applications/luci-app-nikki
 		echo "Nikki packages flattened into package/ successfully."
 	fi
 fi
