@@ -162,14 +162,15 @@ function generate_config() {
   if grep -q "KERNEL_SKB_RECYCLER" config/Config-kernel.in 2>/dev/null; then
     enable_skb_recycler $config_file
   fi
-  #standalone 独立配置保持官方 KERNEL_SIZE（如 jdcloud_re-cs-07 默认 6144k），避免改 12M 超出未修改的原厂 GPT 分区
-  if [ ! -f "$GITHUB_WORKSPACE/Config/${WRT_CONFIG}.standalone" ]; then
+  #standalone 独立配置：jdcloud_re-cs-07 内核分区改为 12288k（12M），其余机型保持官方默认
+  if [ -f "$GITHUB_WORKSPACE/Config/${WRT_CONFIG}.standalone" ]; then
+    sed -i "/^define Device\/jdcloud_re-cs-07/,/^endef/ { /KERNEL_SIZE := 6144k/s//KERNEL_SIZE := 12288k/ }" ./target/linux/qualcommax/image/ipq60xx.mk
+  else
     set_kernel_size
   fi
   #增加内核选项
   cat_kernel_config "target/linux/qualcommax/${target}/config-default"
 }
-
 
 
 
