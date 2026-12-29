@@ -1,4 +1,4 @@
-#!/bin/bash
+我#!/bin/bash
 . $(dirname "$(realpath "$0")")/function.sh
 #移除luci-app-attendedsysupgrade
 sed -i "/attendedsysupgrade/d" $(find ./feeds/luci/collections/ -type f -name "Makefile")
@@ -99,6 +99,10 @@ if [[ "${WRT_CONFIG}" == *"PPE"* ]]; then
 	sed -i '/^CONFIG_VERSION_NUMBER=/d; /^CONFIG_VERSION_CODE=/d' ./.config
 	echo 'CONFIG_VERSION_NUMBER="25.12.2"' >> ./.config
 	echo 'CONFIG_VERSION_CODE="25.12.2"' >> ./.config
+	if [ -f ./include/version.mk ]; then
+		sed -i 's/VERSION_NUMBER:=\$(if \$(VERSION_NUMBER),\$(VERSION_NUMBER),SNAPSHOT)/VERSION_NUMBER:=\$(if \$(VERSION_NUMBER),\$(VERSION_NUMBER),25.12.2)/g' ./include/version.mk
+		sed -i 's/VERSION_CODE:=\$(if \$(VERSION_CODE),\$(VERSION_CODE),\$(REVISION))/VERSION_CODE:=\$(if \$(VERSION_CODE),\$(VERSION_CODE),25.12.2)/g' ./include/version.mk
+	fi
 
 	#1. 开启 owrt 源码内置的开源 qca_ppe / qca_edma 驱动 + 高通 QCE 硬件 AES 加密引擎
 	KCFG_FILE="./target/linux/qualcommax/ipq60xx/config-default"
