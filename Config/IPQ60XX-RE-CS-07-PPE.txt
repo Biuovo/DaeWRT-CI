@@ -1,40 +1,61 @@
-#京东云太乙 RE-CS-07（IPQ6010 无WiFi）Linux 6.18 开源 qca_ppe 硬加速 + nftables flowtable 硬件卸载 + SONiC Fullcone NAT
-#使用源码：VIKINGYFY/immortalwrt (owrt 分支，内置 qca_ppe_flow_offload 驱动与 fullconenat-sonic)
-#standalone 独立配置：不拼接 GENERAL.txt（避免旧包名 kmod-nft-fullcone 与源码内置 fullconenat-sonic 冲突）
+#京东云太乙 RE-CS-07（IPQ6010）Linux 6.18 开源 qca_ppe 硬卸载 + SONiC Fullcone NAT + AES 硬解
+#使用源码：VIKINGYFY/immortalwrt (owrt 分支，Linux 6.18)
+#独立配置：仅保留 Nikki / frpc / Docker / honk（首启联网装）及 iStore 商店（首启联网装），默认 IP 192.168.100.1，主题 Proton2025
 CONFIG_TARGET_qualcommax=y
 CONFIG_TARGET_qualcommax_ipq60xx=y
 CONFIG_TARGET_MULTI_PROFILE=y
 CONFIG_TARGET_PER_DEVICE_ROOTFS=y
 CONFIG_TARGET_DEVICE_qualcommax_ipq60xx_DEVICE_jdcloud_re-cs-07=y
 
-#开源 PPE 硬件加速 + Linux 原生 nftables flowtable 硬件卸载
-#（内核 CONFIG_QCOM_EDMA=y / CONFIG_QCOM_80211AX_PPE=y 由 Settings.sh 写入 config-default）
+#开源 PPE 硬件加速 + Linux 原生 nftables flowtable 硬卸载
+#（内核 CONFIG_QCOM_EDMA / CONFIG_QCOM_80211AX_PPE 由 Settings.sh 写入 config-default）
 CONFIG_PACKAGE_kmod-nft-offload=y
 CONFIG_PACKAGE_kmod-nft-nat=y
 CONFIG_PACKAGE_kmod-nft-core=y
 
-#Fullcone NAT（owrt 分支内置 SONiC Fullcone：内核 nf_nat 层 fullcone + LuCI 开关，与硬卸载同时使用）
+#Fullcone NAT（owrt 内置 SONiC Fullcone 内核模块，源码补丁默认开启 Fullcone；与硬卸载并存，不占用 LuCI 应用列表）
 CONFIG_PACKAGE_fullconenat-sonic=y
-CONFIG_PACKAGE_luci-app-fullconenat-sonic=y
 
-#基础系统与 LuCI
+#AES 硬件加解密加速（高通 QCE 加密引擎：内核驱动由 Settings.sh 开启，提供 /dev/crypto 接口给 OpenSSL）
+CONFIG_PACKAGE_kmod-cryptodev=y
+CONFIG_PACKAGE_libopenssl-devcrypto=y
+CONFIG_PACKAGE_openssl-util=y
+CONFIG_PACKAGE_kmod-crypto-gcm=y
+CONFIG_PACKAGE_kmod-crypto-sha512=y
+
+#基础系统与 LuCI（不勾选其它第三方 LuCI 应用插件）
 CONFIG_PACKAGE_luci=y
 CONFIG_PACKAGE_luci-base=y
 CONFIG_LUCI_LANG_zh_Hans=y
-CONFIG_PACKAGE_luci-theme-argon=y
-CONFIG_PACKAGE_luci-app-upnp=y
-CONFIG_PACKAGE_luci-app-samba4=y
-CONFIG_PACKAGE_luci-app-ddns=y
-CONFIG_PACKAGE_luci-app-ddns-go=y
-CONFIG_PACKAGE_luci-app-ttyd=y
-CONFIG_PACKAGE_luci-app-sqm=y
-CONFIG_PACKAGE_luci-app-mini-diskmanager=y
-CONFIG_PACKAGE_luci-proto-wireguard=y
-CONFIG_PACKAGE_kmod-wireguard=y
+CONFIG_PACKAGE_luci-theme-proton2025=y
+
+#常用 kmod 依赖（均已核对存在；涵盖透明代理 TPROXY/Socket/NAT、队列调度、隧道、桥接过滤与 Docker 网络依赖）
 CONFIG_PACKAGE_kmod-tcp-bbr=y
 CONFIG_PACKAGE_kmod-tun=y
+CONFIG_PACKAGE_kmod-veth=y
+CONFIG_PACKAGE_kmod-wireguard=y
+CONFIG_PACKAGE_kmod-vxlan=y
+CONFIG_PACKAGE_kmod-inet-diag=y
+CONFIG_PACKAGE_kmod-ifb=y
+CONFIG_PACKAGE_kmod-sched=y
+CONFIG_PACKAGE_kmod-sched-core=y
+CONFIG_PACKAGE_kmod-sched-bpf=y
+CONFIG_PACKAGE_kmod-sched-cake=y
+CONFIG_PACKAGE_kmod-nft-tproxy=y
+CONFIG_PACKAGE_kmod-nft-socket=y
+CONFIG_PACKAGE_kmod-nft-fib=y
+CONFIG_PACKAGE_kmod-nft-compat=y
+CONFIG_PACKAGE_kmod-nft-queue=y
+CONFIG_PACKAGE_kmod-nfnetlink-queue=y
+CONFIG_PACKAGE_kmod-nf-conntrack=y
+CONFIG_PACKAGE_kmod-nf-conntrack-netlink=y
+CONFIG_PACKAGE_kmod-nfnetlink=y
+CONFIG_PACKAGE_kmod-nfnetlink-log=y
+CONFIG_PACKAGE_kmod-br-netfilter=y
+CONFIG_PACKAGE_kmod-nft-bridge=y
+CONFIG_PACKAGE_kmod-dummy=y
 
-#存储 / USB / 工具（太乙 2GB RAM + 8GB eMMC + USB3.0）
+#存储 / USB / 底层基础支持（供 Docker 与系统挂载使用，不带额外 LuCI 应用插件）
 CONFIG_PACKAGE_block-mount=y
 CONFIG_PACKAGE_kmod-usb3=y
 CONFIG_PACKAGE_kmod-usb-dwc3=y
@@ -48,19 +69,11 @@ CONFIG_PACKAGE_kmod-fs-f2fs=y
 CONFIG_PACKAGE_e2fsprogs=y
 CONFIG_PACKAGE_f2fsck=y
 CONFIG_PACKAGE_mkf2fs=y
-CONFIG_PACKAGE_blkid=y
-CONFIG_PACKAGE_lsblk=y
-CONFIG_PACKAGE_fdisk=y
-CONFIG_PACKAGE_gdisk=y
-CONFIG_PACKAGE_mmc-utils=y
 CONFIG_PACKAGE_curl=y
 CONFIG_PACKAGE_ca-certificates=y
-CONFIG_PACKAGE_htop=y
-CONFIG_PACKAGE_iperf3=y
 CONFIG_PACKAGE_ip-full=y
-CONFIG_PACKAGE_tcpdump=y
-CONFIG_PACKAGE_ethtool=y
-CONFIG_PACKAGE_openssh-sftp-server=y
+CONFIG_PACKAGE_coreutils-timeout=y
+CONFIG_PACKAGE_libstdcpp=y
 
 #Docker 容器
 CONFIG_PACKAGE_docker=y
@@ -78,14 +91,4 @@ CONFIG_PACKAGE_luci-app-nikki=y
 CONFIG_PACKAGE_frpc=y
 CONFIG_PACKAGE_luci-app-frpc=y
 
-#honk 运行依赖的内核模块与用户态库（静态编入固件，避免开机在线安装 kmod 时内核 vermagic 不匹配）
-#honk 本体、LuCI 插件与中文包由 daeuniverse 官方 apk 源在首次联网开机时自动安装（见 Settings.sh）
-CONFIG_PACKAGE_kmod-veth=y
-CONFIG_PACKAGE_kmod-sched-core=y
-CONFIG_PACKAGE_kmod-sched-bpf=y
-CONFIG_PACKAGE_kmod-nft-queue=y
-CONFIG_PACKAGE_kmod-nfnetlink-queue=y
-CONFIG_PACKAGE_kmod-nf-conntrack=y
-CONFIG_PACKAGE_libstdcpp=y
-CONFIG_PACKAGE_coreutils-timeout=y
-CONFIG_PACKAGE_flock=y
+#honk 运行所需的内核依赖已在上文 kmod 中静态编入；honk 本体与 iStore 商店由首次开机脚本从各自官方 apk 源自动安装
