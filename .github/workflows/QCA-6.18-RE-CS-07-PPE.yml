@@ -1,5 +1,5 @@
 #CI项目
-#京东云太乙 RE-CS-07 专用：OpenWrt 官方 main（Linux 6.18 LTS）+ 开源 qca_ppe 硬件加速 + 原生 nftables flowtable 硬件卸载
+#京东云太乙 RE-CS-07 专用：VIKINGYFY/immortalwrt owrt（Linux 6.18）+ 开源 qca_ppe 硬件卸载 + SONiC Fullcone NAT
 name: QCA-6.18-RE-CS-07-PPE
 
 #CI计划
@@ -33,8 +33,8 @@ jobs:
       fail-fast: false
       matrix:
         CONFIG: [IPQ60XX-RE-CS-07-PPE]
-        SOURCE: [openwrt/openwrt]
-        BRANCH: [main]
+        SOURCE: [VIKINGYFY/immortalwrt]
+        BRANCH: [owrt]
 
     #调用公用编译核心WRT-CORE.yml
     uses: ./.github/workflows/WRT-CORE.yml
