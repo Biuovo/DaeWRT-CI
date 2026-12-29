@@ -1,0 +1,2 @@
+# 存在此文件时，generate_config 仅使用同名 .txt 配置，不拼接 Config/GENERAL.txt，
+# 也不执行 set_kernel_size（保留官方 jdcloud_re-cs-07 的 KERNEL_SIZE := 6144k，兼容未改 GPT 分区表的原机）。
