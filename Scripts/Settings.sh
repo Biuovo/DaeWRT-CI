@@ -1,4 +1,4 @@
-我#!/bin/bash
+#!/bin/bash
 . $(dirname "$(realpath "$0")")/function.sh
 #移除luci-app-attendedsysupgrade
 sed -i "/attendedsysupgrade/d" $(find ./feeds/luci/collections/ -type f -name "Makefile")
