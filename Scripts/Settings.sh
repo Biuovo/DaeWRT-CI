@@ -47,7 +47,9 @@ fi
 echo "CONFIG_PACKAGE_luci=y" >> ./.config
 echo "CONFIG_LUCI_LANG_zh_Hans=y" >> ./.config
 echo "CONFIG_PACKAGE_luci-theme-$WRT_THEME=y" >> ./.config
-echo "CONFIG_PACKAGE_luci-app-$WRT_THEME-config=y" >> ./.config
+if [ "$WRT_THEME" != "bootstrap" ]; then
+	echo "CONFIG_PACKAGE_luci-app-$WRT_THEME-config=y" >> ./.config
+fi
 
 #引入私有扩展配置
 if [ -f "$GITHUB_WORKSPACE/Config/PRIVATE.txt" ]; then
@@ -79,26 +81,16 @@ if [[ "${WRT_TARGET^^}" == *"QUALCOMMAX"* ]]; then
 	fi
 fi
 
-#Qualcomm 开源 PPE + 硬卸载 + SONiC Fullcone + Proton2025 主题 + AES 硬解 + honk 首启安装 + iStore 编译进固件
+#Qualcomm 开源 PPE + 硬卸载 + SONiC Fullcone + 默认 Bootstrap 主题 + AES 硬解 + honk 首启安装 + iStore 编译进固件
 if [[ "${WRT_CONFIG}" == *"PPE"* ]]; then
-	#0. 拉取 luci-theme-proton2025 主题并替换掉默认 argon（包名 luci-theme-proton2025，静态目录 /luci-static/proton2025）
-	if [ ! -d ./package/luci-theme-proton2025/.git ] && [ ! -f ./package/luci-theme-proton2025/Makefile ]; then
-		git clone --depth=1 https://github.com/ChesterGoodiny/luci-theme-proton2025.git ./package/luci-theme-proton2025
-	fi
-	if [ -f ./package/luci-theme-proton2025/Makefile ]; then
-		#将 feeds/luci 中已被替换成 luci-theme-argon 的集合依赖改为 proton2025，避免 argon 因依赖被拉进固件
-		sed -i "s/luci-theme-argon/luci-theme-proton2025/g" $(find ./feeds/luci/collections/ -type f -name "Makefile" 2>/dev/null)
-		#清理通用段写入的 argon 相关配置并写入 proton2025
-		sed -i '/CONFIG_PACKAGE_luci-theme-argon/d; /CONFIG_PACKAGE_luci-app-argon-config/d' ./.config
-		sed -i '/CONFIG_PACKAGE_luci-theme-proton2025/d' ./.config
-		echo "CONFIG_PACKAGE_luci-theme-proton2025=y" >> ./.config
-		echo "Switched theme to luci-theme-proton2025."
-	fi
+	#0. 主题恢复为 OpenWrt 默认 luci-theme-bootstrap，清理旧第三方主题配置与克隆目录
+	sed -i '/CONFIG_PACKAGE_luci-theme-proton2025/d; /CONFIG_PACKAGE_luci-theme-argon=/d; /CONFIG_PACKAGE_luci-app-argon-config/d' ./.config
+	rm -rf ./package/luci-theme-proton2025
 
 	#1. 开启 owrt 源码内置的开源 qca_ppe / qca_edma 驱动 + 高通 QCE 硬件 AES 加密引擎
 	KCFG_FILE="./target/linux/qualcommax/ipq60xx/config-default"
 	if [ -f "$KCFG_FILE" ]; then
-		sed -i '/CONFIG_QCOM_EDMA/d; /CONFIG_QCOM_PPE/d; /CONFIG_QCOM_80211AX_PPE/d; /CONFIG_NET_DSA_TAG_QCA/d; /CONFIG_CRYPTO_DEV_QCE/d' "$KCFG_FILE"
+		sed -i '/CONFIG_QCOM_EDMA/d; /CONFIG_QCOM_PPE/d; /CONFIG_QCOM_80211AX_PPE/d; /CONFIG_NET_DSA_TAG_QCA/d; /CONFIG_CRYPTO_DEV_QCE/d; /CONFIG_NLS_DEFAULT/d; /CONFIG_FAT_DEFAULT_CODEPAGE/d; /CONFIG_FAT_DEFAULT_IOCHARSET/d' "$KCFG_FILE"
 		cat >> "$KCFG_FILE" <<'EOF'
 CONFIG_QCOM_EDMA=y
 CONFIG_QCOM_80211AX_PPE=y
@@ -109,6 +101,9 @@ CONFIG_CRYPTO_DEV_QCE_ENABLE_ALL=y
 # CONFIG_CRYPTO_DEV_QCE_ENABLE_SHA is not set
 # CONFIG_CRYPTO_DEV_QCE_ENABLE_AEAD is not set
 CONFIG_CRYPTO_DEV_QCE_SW_MAX_LEN=512
+CONFIG_NLS_DEFAULT="iso8859-1"
+CONFIG_FAT_DEFAULT_CODEPAGE=437
+CONFIG_FAT_DEFAULT_IOCHARSET="iso8859-1"
 CONFIG_CRYPTO_AES=y
 CONFIG_CRYPTO_CBC=y
 CONFIG_CRYPTO_CTR=y
@@ -117,7 +112,7 @@ EOF
 		echo "Enabled PPE/EDMA and QCE crypto in $KCFG_FILE"
 	fi
 
-	#2. 首次启动默认开启硬卸载、设置主题 Proton2025 与登录地址 192.168.100.1
+	#2. 首次启动默认开启硬卸载、设置默认主题 Bootstrap 与登录地址 192.168.100.1
 	mkdir -p ./files/etc/uci-defaults
 	cat > ./files/etc/uci-defaults/99-ppe-flowtable-offload <<'EOF'
 #!/bin/sh
@@ -125,8 +120,8 @@ uci -q set firewall.@defaults[0].flow_offloading='1'
 uci -q set firewall.@defaults[0].flow_offloading_hw='1'
 uci -q commit firewall
 
-if [ -d /www/luci-static/proton2025 ]; then
-	uci -q set luci.main.mediaurlbase='/luci-static/proton2025'
+if [ -d /www/luci-static/bootstrap ]; then
+	uci -q set luci.main.mediaurlbase='/luci-static/bootstrap'
 	uci -q commit luci
 fi
 uci -q set network.lan.ipaddr='192.168.100.1'
@@ -135,7 +130,7 @@ uci -q commit network
 exit 0
 EOF
 	chmod +x ./files/etc/uci-defaults/99-ppe-flowtable-offload
-	echo "PPE flowtable hardware offload and Proton2025/IP defaults installed."
+	echo "PPE flowtable hardware offload and Bootstrap/IP defaults installed."
 
 	#3. honk：首次开机联网后通过 daeuniverse 官方 apk 源自动安装（后台重试，不阻塞开机，装完不默认自启）
 	cat > ./files/etc/uci-defaults/99-install-honk <<'EOF'
@@ -195,6 +190,14 @@ EOF
 		echo "iStore store source packages placed into package/ for build."
 	fi
 	rm -rf ./package-istore-tmp
+	#4.5 diskman（sbwml/luci-app-diskman）仓库为嵌套子目录结构，扁平化为 package/luci-app-diskman/Makefile 确保正确选用该版本
+	if [ -f ./package/luci-app-diskman/luci-app-diskman/Makefile ]; then
+		mv ./package/luci-app-diskman/luci-app-diskman ./package/luci-app-diskman-flat
+		rm -rf ./package/luci-app-diskman
+		mv ./package/luci-app-diskman-flat ./package/luci-app-diskman
+	fi
+	rm -rf ./feeds/luci/applications/luci-app-diskman
+
 	#5. Nikki 仓库为多子目录结构，扁平化移动到 package/ 一级目录确保被扫描识别
 	if [ -d ./package/OpenWrt-nikki ]; then
 		for np in nikki luci-app-nikki mihomo-meta; do
