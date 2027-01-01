@@ -162,12 +162,36 @@ if [ -d /www/luci-static/bootstrap ]; then
 	uci -q set luci.main.mediaurlbase='/luci-static/bootstrap'
 	uci -q commit luci
 fi
-uci -q set network.lan.ipaddr='192.168.100.1'
+uci -q delete network.lan.ipaddr
+uci -q add_list network.lan.ipaddr='__WRT_IP__/24'
 uci -q commit network
 /etc/init.d/firewall restart >/dev/null 2>&1 || true
 exit 0
 EOF
 	chmod +x ./files/etc/uci-defaults/99-ppe-flowtable-offload
+	sed -i "s/__WRT_IP__/$WRT_IP/g" ./files/etc/uci-defaults/99-ppe-flowtable-offload
+
+	# 兜底：防止首启脚本或保留配置刷机后 LAN IP 缺少掩码退化为 /32 导致 DHCP 无子网可分
+	cat > ./files/etc/uci-defaults/99-lan-cidr-guard <<'EOF'
+#!/bin/sh
+ips=$(uci -q get network.lan.ipaddr)
+case "$ips" in
+	*/*|*" "*) ;;
+	"" )
+		uci -q add_list network.lan.ipaddr='__WRT_IP__/24'
+		uci -q commit network
+		;;
+	*:* ) ;;
+	* )
+		uci -q delete network.lan.ipaddr
+		uci -q add_list network.lan.ipaddr="${ips}/24"
+		uci -q commit network
+		;;
+esac
+exit 0
+EOF
+	chmod +x ./files/etc/uci-defaults/99-lan-cidr-guard
+	sed -i "s/__WRT_IP__/$WRT_IP/g" ./files/etc/uci-defaults/99-lan-cidr-guard
 	echo "PPE flowtable hardware offload and Bootstrap/IP defaults installed."
 
 	#3. honk：首次开机联网后通过 daeuniverse 官方 apk 源自动安装（后台重试，不阻塞开机，装完不默认自启）
