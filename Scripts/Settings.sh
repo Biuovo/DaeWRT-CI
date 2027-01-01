@@ -114,6 +114,42 @@ EOF
 		echo "Enabled PPE/EDMA and QCE crypto in $KCFG_FILE"
 	fi
 
+	#导出本次编译的全部 kmod .apk 为 zip 放到 bin/targets/ 下，由 CI 原 Package Firmware 自动移入 upload/ 上传到 Release
+	if [[ "${WRT_CONFIG}" == *"PPE"* ]]; then
+	cat > /tmp/export_kmods_zip.py <<'PYEOF_ZIP'
+import os, sys, zipfile
+out = sys.argv[1]
+paths = []
+for root, _, files in os.walk("bin"):
+    for f in sorted(files):
+        if f.startswith("kmod-") and f.endswith(".apk"):
+            paths.append(os.path.join(root, f))
+seen = set()
+with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
+    for p in paths:
+        b = os.path.basename(p)
+        if b in seen:
+            continue
+        seen.add(b)
+        z.write(p, b)
+PYEOF_ZIP
+	python3 - "$WRT_CONFIG" "$WRT_DATE" <<'PYEOF_HOOK' || true
+import sys
+cfg, dt = sys.argv[1], sys.argv[2]
+p = "Makefile"
+s = open(p, encoding="utf-8").read()
+s = "\n".join(l for l in s.splitlines() if "#kmods-zip-export" not in l) + "\n"
+target = "\t$(_SINGLE)$(SUBMAKE) -r package/index json_overview_image_info checksum"
+hook = "\t@-( python3 /tmp/export_kmods_zip.py \"./bin/targets/kmods-%s-%s.zip\" || true ) >/dev/null 2>&1 || true #kmods-zip-export" % (cfg, dt)
+if target in s and "#kmods-zip-export" not in s:
+    s = s.replace(target, target + "\n" + hook, 1)
+    open(p, "w", encoding="utf-8", newline="\n").write(s)
+    print("kmods zip export hook added to world target")
+else:
+    print("WARN: world target recipe line not found; zip hook not inserted")
+PYEOF_HOOK
+	fi
+
 	#2. 首次启动默认开启硬卸载、设置默认主题 Bootstrap 与登录地址 192.168.100.1
 	mkdir -p ./files/etc/uci-defaults
 	cat > ./files/etc/uci-defaults/99-ppe-flowtable-offload <<'EOF'
