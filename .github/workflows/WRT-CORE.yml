@@ -226,7 +226,8 @@ jobs:
           echo "======================="
           du -h --max-depth=1
           echo "======================="
-
+            find ./bin/ -type f -name "kmod-*.apk" -print0 | xargs -0 -r zip -q -j "./upload/kmods-$WRT_CONFIG-$WRT_DATE.zip" || true
+            find ./bin/targets/ -type f -name "*.apk" -delete
       - name: Package Firmware
         run: |
           cd ./wrt/ && mkdir ./upload/
