@@ -194,7 +194,31 @@ EOF
 	sed -i "s/__WRT_IP__/$WRT_IP/g" ./files/etc/uci-defaults/99-lan-cidr-guard
 	echo "PPE flowtable hardware offload and Bootstrap/IP defaults installed."
 
-	#3. honk：首次开机联网后通过 daeuniverse 官方 apk 源自动安装（后台重试，不阻塞开机，装完不默认自启）
+	#3. DAE Universe：作为独立第三方 @daeuniverse 标签源预置（独立 daeuniverse.list，不混入 distfeeds.list 默认源）
+	#签名公钥随固件预置，避免首启下载失败导致 apk update 报签名错误
+	mkdir -p ./files/etc/apk/keys
+	if ! curl -fsSL --retry 3 https://openwrt.daeuniverse.org/public-key.pem -o ./files/etc/apk/keys/daeuniverse.pem || [ ! -s ./files/etc/apk/keys/daeuniverse.pem ]; then
+		echo "ERROR: failed to fetch daeuniverse public key" >&2
+		exit 1
+	fi
+	cat > ./files/etc/uci-defaults/99-daeuniverse-repo <<'EOF'
+#!/bin/sh
+# ImmortalWrt 按官方指南仅添加 packages 源；自编译内核已内置 BTF，无需也不加远程 kmods 源
+. /etc/openwrt_release
+REL_BASE=$(echo "$DISTRIB_RELEASE" | cut -d. -f1-2)
+if ! echo "$REL_BASE" | grep -qE '^[0-9]+\.[0-9]+$'; then
+	REL_BASE="25.12"
+fi
+FEED="https://openwrt.daeuniverse.org/${REL_BASE}"
+mkdir -p /etc/apk/repositories.d
+cat > /etc/apk/repositories.d/daeuniverse.list <<EOF_LIST
+@daeuniverse $FEED/packages/$DISTRIB_ARCH/packages.adb
+EOF_LIST
+exit 0
+EOF
+	chmod +x ./files/etc/uci-defaults/99-daeuniverse-repo
+
+	# honk：首次开机联网后通过已预置的 daeuniverse 独立源自动安装（后台重试，不阻塞开机，装完不默认自启）
 	cat > ./files/etc/uci-defaults/99-install-honk <<'EOF'
 #!/bin/sh
 if [ -f /etc/honk/.ci-installed ]; then
@@ -202,25 +226,8 @@ if [ -f /etc/honk/.ci-installed ]; then
 fi
 (
 	for i in $(seq 1 20); do
-		. /etc/openwrt_release
-		REL_BASE=$(echo "$DISTRIB_RELEASE" | cut -d. -f1-2)
-		if ! echo "$REL_BASE" | grep -qE '^[0-9]+\.[0-9]+$'; then
-			REL_BASE="25.12"
-		fi
-		FEED="https://openwrt.daeuniverse.org/${REL_BASE}"
-		mkdir -p /etc/apk/keys /etc/apk/repositories.d
-		if [ ! -s /etc/apk/keys/daeuniverse.pem ]; then
-			wget -q -O /etc/apk/keys/daeuniverse.pem https://openwrt.daeuniverse.org/public-key.pem
-		fi
-		if wget -q -O /dev/null "$FEED/kmods/$DISTRIB_RELEASE/$DISTRIB_TARGET/packages.adb" 2>/dev/null; then
-			cat > /etc/apk/repositories.d/daeuniverse.list <<EOF_LIST
-@daeuniverse $FEED/packages/$DISTRIB_ARCH/packages.adb
-@daeuniverse $FEED/kmods/$DISTRIB_RELEASE/$DISTRIB_TARGET/packages.adb
-EOF_LIST
-		else
-			cat > /etc/apk/repositories.d/daeuniverse.list <<EOF_LIST
-@daeuniverse $FEED/packages/$DISTRIB_ARCH/packages.adb
-EOF_LIST
+		if [ ! -s /etc/apk/repositories.d/daeuniverse.list ]; then
+			/etc/uci-defaults/99-daeuniverse-repo 2>/dev/null || true
 		fi
 		if apk update && apk add honk@daeuniverse luci-app-honk@daeuniverse luci-i18n-daeuniverse-zh-cn@daeuniverse; then
 			mkdir -p /etc/honk

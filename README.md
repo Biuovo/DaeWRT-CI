@@ -15,3 +15,4 @@
 - 插件：
   - **Nikki**、 **frpc**、Docker**
 - 常用 kmod 依赖已预装齐全（TPROXY/Socket/NAT/队列调度/WireGuard/TUN/VETH/ifb/cake/USB 存储等）。
+- APK 软件源：保留官方基础、LuCI、packages、routing、telephony Feed，禁用 PON 与 video Feed；DAE Universe 作为独立 `@daeuniverse` 标签第三方源添加，不混入系统默认源。
