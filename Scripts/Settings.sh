@@ -279,3 +279,30 @@ EOF
 		echo "Nikki packages flattened into package/ successfully."
 	fi
 fi
+# =========================================================
+# ER1 / RE-CS-07 网络 sysctl 调优（仅针对本机型，保留系统 10-default.conf）
+# BBR 已以 kmod-tcp-bbr=y 编进内核，kmod 包自带 12-tcp-bbr.conf 设为默认
+# =========================================================
+if [[ "${WRT_CONFIG}" == *"RE-CS-07"* ]]; then
+	SYSCTL_DIR="./package/base-files/files/etc/sysctl.d"
+	mkdir -p "$SYSCTL_DIR"
+	cat << 'EOF_ER1_SYSCTL' > "$SYSCTL_DIR/99-network-tuning.conf"
+# ER1 network sysctl tuning (built-in ROM, independent of 10-default.conf)
+net.core.rmem_max=7500000
+net.core.wmem_max=7500000
+net.core.bpf_jit_enable=1
+net.core.bpf_jit_kallsyms=1
+net.ipv4.tcp_max_syn_backlog=8192
+net.ipv4.tcp_fin_timeout=30
+net.ipv4.tcp_keepalive_time=120
+net.ipv4.tcp_syncookies=1
+net.ipv4.tcp_timestamps=1
+net.ipv4.tcp_sack=1
+net.ipv4.tcp_dsack=1
+net.ipv4.conf.default.arp_ignore=1
+net.ipv4.conf.all.arp_ignore=1
+vm.swappiness=5
+EOF_ER1_SYSCTL
+	chmod 644 "$SYSCTL_DIR/99-network-tuning.conf"
+	grep -q "^net.core.rmem_max=7500000$" "$SYSCTL_DIR/99-network-tuning.conf" || { echo "ERROR: ER1 sysctl tuning file missing or invalid"; exit 1; }
+fi
